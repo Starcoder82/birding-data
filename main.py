@@ -5,8 +5,8 @@ from bakery import assert_equal
 #Library used to convert a string into a file object
 import io
 
-
-add_website_file("1.jpg","2.jpg","3.jpg","4.jpg", "5.jpg")
+set_website_style("daub")
+add_website_file("1.jpg","2.jpg","3.jpg","4.jpg", "5.jpg", '6.jpg')
 #Dataclasses
 @dataclass
 class Hotspot:
@@ -45,7 +45,7 @@ class Sighting:
     Attributes:
     species(str): The name of a bird species sighted
     count(str): The number of the bird sighted as a string.
-    state(str): The state or providence the bird was sighted in.
+    statep(str): The state or providence the bird was sighted in.
     county(str): The county the bird was sighted in.
     name(str): The name of the place (to be Hotspot) the bird was
         sighted in.  
@@ -53,9 +53,11 @@ class Sighting:
         
     species: str
     count: str
-    state: str
+    statep: str
     county: str
     name: str
+    date: str
+    time: str
 
 @dataclass
 class State:
@@ -88,18 +90,32 @@ class State:
 def index(state: State) -> Page:
     """
     The index function that takes in a state dataclass and produces a
-        web page with the correct content.
+        web page with the landing page content.
     Args:
         state (State): An instance of the state dataclass.
     Returns:
-        Page: a web page with the correct content. 
+        Page: a web page with the landing page content. 
+    """
+    return Page(state, [Header("My Birding Data"),
+                        Image("https://starcoder82.github.io/birding-data/6.jpg",500,500),
+                        '''\nWelcome to My Birding Data! Use this site to explore your ebird data.
+                        Click continue when you are ready to upload stats!''', '\n',
+                        Button("Continue!",'upload_page')])
+@route
+def upload_page(state: State) -> Page:
+    """
+    The upload_page function that prompts the user to upload their .csv file.
+    Args:
+        state (State): An instance of the state dataclass (should be empty on this page).
+    Returns:
+        Page: a web page with the hub content. 
     """
     return Page(state, [Header('Upload your data!'),
-            '''Steps:\n1. Export your eBird Data from "https://ebird.org/myebird"
-            2. Unzip the file!
-            3. Select your file from the menu.
-            There are several sample files available in the GitHub documentation.\n''',
-            FileUpload("file_raw", accept = ".csv"), Button("Continue!",'get_data')])
+        '''Steps:\n1. Export your eBird Data from "https://ebird.org/myebird"
+        2. Unzip the file!
+        3. Select your file from the menu.
+        There are several sample files available in the GitHub documentation.\n''',
+        FileUpload("file_raw", accept = ".csv"), Button("Continue!",'get_data')])
 
 @route
 def get_data(state: State, file_raw: str) -> Page:
@@ -119,8 +135,11 @@ def get_data(state: State, file_raw: str) -> Page:
     state.birds = sightings_to_birds(state.sightings)
     state.hotspots = sightings_to_hotspots(state.sightings)
     state.summary = 0
-    return Page(state, [Header("My Ebird Data Home"), Button('New Data File', 'reset_data'),
+    return Page(state, [Header("My Bird Data Home"), Button('New Data File', 'reset_data'),
                         Button('View My Birds', 'bird_hub'), Button('View My Hotspots', 'hotspot_hub'),
+                        Button('My Birding Map', 'my_bird_map'),
+                        Button("Search Sightings", 'sightings_search')
+                        , bold('\n\nMy eBird Wrapped!\n'),
                         Button('My Birding Summary', 'birding_stats')])
 
 @route
@@ -138,7 +157,7 @@ def reset_data(state: State) -> Page:
     state.birds = []
     state.hotspots = []
     state.summary = 0
-    return index(state)
+    return upload_page(state)
 
 @route
 def bird_hub(state: State) -> Page:
@@ -278,8 +297,11 @@ def bird(state: State, species: str) -> Page:
                 hotspot_buttons.append(Button(name, 'hotspot', [Argument('name', hotspot.name)]))
     return Page(state,[Header(a_bird.species), 'You have seen ' +str(a_bird.count) + " " +
                        a_bird.species + "!", ' \nYou have seen ' + a_bird.species +' at these hotspots:',
-                       BulletedList(hotspot_buttons), '\n', Button('More Birds!', 'bird_hub'), '\n',
-                       Button('Home', 'get_data', [Argument("file_raw", state.file_raw)])])
+                       BulletedList(hotspot_buttons),
+                       Button('More Birds!', 'bird_hub'), '\n',
+                       Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]),
+                       '\nSightings:', Table(subsightings(state.sightings, species, '', '', '')
+                       , ['Species', 'Count', 'State', 'County', 'Hotspot', 'Date', 'Time'])])
 
 @route
 def hotspot(state: State, name: str) -> Page:
@@ -311,9 +333,157 @@ def hotspot(state: State, name: str) -> Page:
                        + str(a_hotspot.total) + " birds at this hotspot! \nYou have seen",
                        str(len(a_hotspot.birds_local)),
                        ' species at this hotspot!\nYou have seen these birds here:',
-                       BulletedList(bird_buttons),'\n', Button('More Hotspots!', 'hotspot_hub'), '\n',
-                       Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]) ])
+                       BulletedList(bird_buttons),'\n',
+                       Button('More Hotspots!', 'hotspot_hub'),
+                       Button('Hotspot State!', 'statep',
+                        [Argument('statep', a_hotspot.location[-2:])]),
+                       Button('Hotspot County!', 'county',
+                       [Argument('county', a_hotspot.location[:-4])]),
+                       Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]),
+                        '\nSightings:', Table(subsightings(state.sightings, '', name, '', ''),
+                       ['Species', 'Count', 'State', 'County', 'Hotspot', 'Date', 'Time'])])
 
+
+@route
+def my_bird_map(state: State) -> Page:
+    '''
+    Creates a page that lists and links to all the states mentioned in the file.
+    Args:
+        state(State): The current state of the Birding Data Application.
+    Returns:
+        Page: A Page with buttons for all the states in the file.
+    '''
+    statep_list =[]
+    for sighting in state.sightings:
+        if sighting.statep not in statep_list:
+            statep_list.append(sighting.statep)
+    buttons = []
+    for statep in statep_list:
+        buttons.append(Button(statep, 'statep', [Argument('statep', statep)]))
+    return Page(state, [Header("My Birding Map!"), '\nYou have birded in ' + str(len(buttons))
+    + ' states!' +'\nClick on a location for regional stats!', BulletedList(buttons),
+    Button('Home', 'get_data', [Argument("file_raw", state.file_raw)])])
+
+@route
+def statep(state: State, statep: str) -> Page:
+    """
+    Creates a page with state statistics, linking counties, birds,
+        and hotspots seen in or in that state.
+    Args:
+        state(State): The current state of the Birding Data Application.
+        statep(str): The state or providence the bird was sighted in.
+    Returns:
+        Page: A page with relevant regional statistics. 
+        
+    """
+    statep_sightings = []
+    for sighting in state.sightings:
+        if sighting.statep == statep:
+            statep_sightings.append(sighting)
+    statep_hotspots = sightings_to_hotspots(statep_sightings)
+    statep_birds = sightings_to_birds(statep_sightings)
+    
+    countys = []
+    total_birds = 0
+    for sighting in statep_sightings:
+        total_birds += int(sighting.count) 
+        if sighting.county not in countys:
+            countys.append(sighting.county)
+    county_buttons = []
+    for county in countys:
+        county_buttons.append(Button(county, 'county', [Argument('county', county)]))
+    
+    hotspot_buttons = []
+    for hotspot in statep_hotspots:
+        hotspot_buttons.append(Button(hotspot.name, 'hotspot', [Argument('name', hotspot.name)]))
+    bird_buttons = []
+    for bird in statep_birds:
+        bird_buttons.append(Button(bird.species, 'bird', [Argument('species', bird.species)]))
+    
+    
+    return Page(state, [Header(statep), 'You have seen ' + str(total_birds) +
+    ' birds in ' + statep + '!\nYou birded in ' + str(len(countys)) +
+    ' counties in ' + statep + '!',BulletedList(county_buttons),
+    'You have birded at ' + str(len(statep_hotspots)) + ' hotspots in ' + statep + '!',
+    BulletedList(hotspot_buttons),
+    'You have seen ' + str(len(statep_birds)) + ' species in ' + statep + '!',                   
+    BulletedList(bird_buttons), Button('More States!', 'my_bird_map'),
+    Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]) ])
+
+@route
+def county(state: State, county: str) -> Page:
+    """
+    Creates a page with state statistics, linking birds
+        and hotspots seen in or in that county.
+    Args:
+        state(State): The current state of the Birding Data Application.
+        county(str): The county the bird was sighted in.
+    Returns:
+        Page: A page with relevant regional statistics. 
+        
+    """
+    county_sightings = []
+    total_birds = 0
+    for sighting in state.sightings:
+        if sighting.county == county:
+            county_sightings.append(sighting)
+            total_birds += int(sighting.count)
+    county_hotspots = sightings_to_hotspots(county_sightings)
+    county_birds = sightings_to_birds(county_sightings)
+    
+    
+    hotspot_buttons = []
+    for hotspot in county_hotspots:
+        hotspot_buttons.append(Button(hotspot.name, 'hotspot', [Argument('name', hotspot.name)]))
+    bird_buttons = []
+    for bird in county_birds:
+        bird_buttons.append(Button(bird.species, 'bird', [Argument('species', bird.species)]))
+    
+    
+    return Page(state, [Header(county), 'You have seen ' + str(total_birds) +
+    ' birds in ' + county + '!',
+    'You have birded at ' + str(len(county_hotspots)) + ' hotspots in ' + county + '!',
+    BulletedList(hotspot_buttons),
+    'You have seen ' + str(len(county_birds)) + ' species in ' + county + '!',                   
+    BulletedList(bird_buttons), 
+    Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]) ])
+
+
+@route
+def sightings_search(state: State) -> Page:
+    """
+    Creates a page that allows a user to search for sightings,
+        based on certain sighting field values.
+    Args:
+        state(State): The current state of the Birding Data Application.
+    Returns:
+        Page: Page with multiple texboxes for users to search.
+    """
+    return Page(state, [Header('Search Sightings'), 'Fill out 0-4 of these fields.' +
+    ' \nClick "Search" to recieve a table of all sightings that meet your conditions. \nSpecies:',
+    TextBox('species'), 'Hotspot Name:', TextBox('name'),
+    'State:',TextBox('statep'), 'County:',TextBox('county'),
+    Button('Search', 'sightings_table'),
+    Button('Home', 'get_data', [Argument("file_raw", state.file_raw)])])
+
+@route
+def sightings_table(state: State, species: str, name: str, statep: str, county: str) -> Page:
+    """
+    Creates a page that houses a table of sightings with attributes, based on input.
+    Args:
+        state(State): The current state of the Birding Data Application.
+        species(str): The name of the bird species.
+        name(str): The name of the hotspot location.
+        statep(str): The state or providence the bird was sighted in.
+        county(str): The county the bird was sighted in.
+    Returns:
+        A page with a table of relevant sightings, based on input.
+    """
+    return Page(state, [Header('My Sightings'),
+    Table(subsightings(state.sightings, species, name, statep, county),
+    ['Species', 'Count', 'State', 'County', 'Hotspot', 'Date', 'Time']),
+    Button('Search Again!', 'sightings_search'),
+    Button('Home', 'get_data', [Argument("file_raw", state.file_raw)])])
 #Helper Functions:
 def data_to_sightings(file: str) -> list[Sighting]:
     """
@@ -333,7 +503,7 @@ def data_to_sightings(file: str) -> list[Sighting]:
             sighting[4] = '1'
         sightings.append(Sighting(sighting[1],sighting[4],
                                   sighting[5][3:], sighting[6],
-                                  sighting[8]))
+                                  sighting[8], sighting[11], sighting[12]))
 #    data.close()
     return sightings[1:]
 
@@ -345,42 +515,59 @@ Data3 = open("TestData3.csv")
 Test1 = data_to_sightings(Data1)
 Test2 = data_to_sightings(Data2)
 Test3 = data_to_sightings(Data3)
+assert_equal(Test1, [Sighting(species='Golden-crowned Kinglet',
+                              count='1', statep='DE', county='Sussex',
+                              name='Cape Henlopen SP-- Fishing Pier',
+                              date='2026-10-10', time='07:50 AM'),
+                     Sighting(species='White-breasted Nuthatch',
+                              count='7', statep='DE', county='New Castle',
+                              name='Ashland Nature Center and Hawk Watch',
+                              date='2026-09-20', time='09:03 AM'),
+                     Sighting(species='White-breasted Nuthatch',
+                              count='1', statep='DE', county='New Castle',
+                              name='Bellevue State Park', date='2026-02-16',
+                              time='10:40 AM'),
+                     Sighting(species='Double-crested Cormorant',
+                              count='1', statep='DE', county='New Castle',
+                              name='Bellevue State Park', date='2026-05-28',
+                              time='02:13 PM'),
+                     Sighting(species='American Goldfinch',
+                              count='2', statep='DE', county='New Castle',
+                              name='Bellevue State Park', date='2026-04-24',
+                              time='01:14 PM')] )
 
-assert_equal(Test1, [
-    Sighting(species='Golden-crowned Kinglet', count='1', state='DE',
-             county='Sussex', name='Cape Henlopen SP-- Fishing Pier'),
-    Sighting(species='White-breasted Nuthatch', count='7', state='DE',
-             county='New Castle', name='Ashland Nature Center and Hawk Watch'),
-    Sighting(species='White-breasted Nuthatch', count='1', state='DE',
-             county='New Castle', name='Bellevue State Park'),
-    Sighting(species='Double-crested Cormorant', count='1', state='DE',
-             county='New Castle', name='Bellevue State Park'),
-    Sighting(species='American Goldfinch', count='2', state='DE',
-             county='New Castle', name='Bellevue State Park')] )
+assert_equal(Test2, [Sighting(species='Laughing Gull', count='42', statep='DE',
+                              county='Sussex', name='Cape Henlopen SP-- Fishing Pier',
+                              date='2026-08-18', time='07:37 AM'),
+                     Sighting(species='Laughing Gull', count='2', statep='DE',
+                              county='Sussex', name='Cape Henlopen SP-- Fishing Pier',
+                              date='2026-10-10', time='07:50 AM'),
+                     Sighting(species='White-breasted Nuthatch', count='1', statep='DE',
+                              county='New Castle', name='Bellevue State Park',
+                              date='2026-02-16', time='10:40 AM'),
+                     Sighting(species='Chimney Swift', count='2',
+                              statep='DE', county='New Castle', name='Battery Park',
+                              date='2026-06-29', time='12:11 PM'),
+                     Sighting(species='tern sp.', count='50',
+                              statep='DE', county='Kent',
+                              name='Bombay Hook NWR--Shearness Pool', date='2026-09-05',
+                              time='01:27 PM')])
 
-assert_equal(Test2, [
-    Sighting(species='Laughing Gull', count='42', state='DE',
-             county='Sussex', name='Cape Henlopen SP-- Fishing Pier'),
-    Sighting(species='Laughing Gull', count='2', state='DE',
-             county='Sussex', name='Cape Henlopen SP-- Fishing Pier'),
-    Sighting(species='White-breasted Nuthatch', count='1', state='DE',
-             county='New Castle', name='Bellevue State Park'),
-    Sighting(species='Chimney Swift', count='2', state='DE',
-             county='New Castle', name='Battery Park'),
-    Sighting(species='tern sp.', count='50', state='DE',
-             county='Kent', name='Bombay Hook NWR--Shearness Pool')])
-
-assert_equal(Test3, [
-    Sighting(species='Double-crested Cormorant', count='1', state='DE',
-             county='Sussex', name='Cape Henlopen SP--Fort Miles'),
-    Sighting(species='Double-crested Cormorant', count='1', state='DE',
-             county='Sussex', name="Cape Henlopen SP--Gordon's Pond"),
-    Sighting(species='Double-crested Cormorant', count='80', state='DE',
-             county='Sussex', name="Cape Henlopen SP--Gordon's Pond Trail north"),
-    Sighting(species='Double-crested Cormorant', count='5', state='DE',
-             county='Sussex', name='Cape Henlopen SP--The Point'),
-    Sighting(species='Double-crested Cormorant', count='28', state='DE',
-             county='Sussex', name='Cape Henlopen SP--The Point')])
+assert_equal(Test3, [Sighting(species='Double-crested Cormorant', count='1', statep='DE',
+                              county='Sussex', name='Cape Henlopen SP--Fort Miles',
+                              date='2026-06-19', time='11:48 AM'),
+                     Sighting(species='Double-crested Cormorant', count='1', statep='DE',
+                              county='Sussex', name="Cape Henlopen SP--Gordon's Pond",
+                              date='2026-07-25', time='02:43 PM'),
+                     Sighting(species='Double-crested Cormorant', count='80', statep='DE',
+                              county='Sussex', name="Cape Henlopen SP--Gordon's Pond Trail north",
+                              date='2026-10-10', time='11:04 AM'),
+                     Sighting(species='Double-crested Cormorant', count='5', statep='DE',
+                              county='Sussex', name='Cape Henlopen SP--The Point',
+                              date='2026-08-18', time='08:42 AM'),
+                     Sighting(species='Double-crested Cormorant', count='28', statep='DE',
+                              county='Sussex', name='Cape Henlopen SP--The Point',
+                              date='2026-10-10', time='09:03 AM')])
 
 def get_hotspot_names(sightings: list[Sighting]) -> list[str]:
     """
@@ -444,7 +631,7 @@ def get_hotspot_location(name: str, sightings: list[Sighting]) -> str:
     """
     for sighting in sightings:
         if sighting.name == name:
-            return sighting.county + ', ' + sighting.state
+            return sighting.county + ', ' + sighting.statep
     return "Unknown"
 
 
@@ -638,27 +825,174 @@ assert_equal(sightings_to_birds(Test3), [Bird(species='Double-crested Cormorant'
                                                              'Cape Henlopen SP--The Point'])])
 
 
+def sightings_species(sightings: list[Sighting], species: str) -> list[Sighting]:
+    """
+    Helper to subsightings, filters a list of sightings for a bird species.
+    Args:
+        sightings(list[Sighting]):list[Sighting]: A list of sighting dataclasses,
+            representing all observations from the users file.
+        species(str): The name of the bird species.
+    Returns:
+        list[Sighting]: A filtered list of Sightings
+    """
+    filtered = []
+    if species:
+        for sighting in sightings:
+            if sighting.species == species:
+                filtered.append(sighting)
+        return filtered
+    else:
+        return sightings
+    
+assert_equal(sightings_species(Test1, 'American Robin'), [])
+assert_equal(sightings_species(Test1, 'White-breasted Nuthatch'),
+    [Sighting(species='White-breasted Nuthatch',
+    count='7', statep='DE', county='New Castle',
+    name='Ashland Nature Center and Hawk Watch', date='2026-09-20',
+    time='09:03 AM'), Sighting(species='White-breasted Nuthatch',
+    count='1', statep='DE', county='New Castle',
+    name='Bellevue State Park', date='2026-02-16',
+    time='10:40 AM')])
+assert_equal(sightings_species(Test2, ''), Test2)
+
+def sightings_name(sightings: list[Sighting], name: str) -> list[Sighting]:
+    """
+    Helper to subsightings, filters a list of sightings for a hotspot name.
+    Args:
+        sightings(list[Sighting]):list[Sighting]: A list of sighting dataclasses,
+            representing all observations from the users file.
+        name(str): The name of the hotspot location.
+    Returns:
+        list[Sighting]: A filtered list of Sightings
+    """
+    filtered = []
+    if name:
+        for sighting in sightings:
+            if sighting.name == name:
+                filtered.append(sighting)
+        return filtered
+    else:
+        return sightings
+
+assert_equal(sightings_name(Test2, 'Ashland Nature Center and Hawk Watch'), [])
+
+assert_equal(sightings_name(Test1, 'Ashland Nature Center and Hawk Watch'),
+    [Sighting(species='White-breasted Nuthatch', count='7', statep='DE', county='New Castle',
+    name='Ashland Nature Center and Hawk Watch', date='2026-09-20', time='09:03 AM')])
+
+assert_equal(sightings_name(Test2, ''), Test2)
+
+def sightings_statep(sightings: list[Sighting], statep: str) -> list[Sighting]:
+    """
+    Helper to subsightings, filters a list of sightings for a state/providence.
+    Args:
+        sightings(list[Sighting]):list[Sighting]: A list of sighting dataclasses,
+            representing all observations from the users file.
+        statep(str): The state or providence the bird was sighted in.
+    Returns:
+        list[Sighting]: A filtered list of Sightings
+    """
+    filtered = []
+    if statep:
+        for sighting in sightings:
+            if sighting.statep == statep:
+                filtered.append(sighting)
+        return filtered
+    else:
+        return sightings
+
+assert_equal(sightings_statep(Test2, 'MD'), [])
+
+assert_equal(sightings_statep(Test1, 'DE'), Test1)
+
+assert_equal(sightings_statep(Test2, ''), Test2)
+
+def sightings_county(sightings: list[Sighting], county: str) -> list[Sighting]:
+    """
+    Helper to subsightings, filters a list of sightings for a county.
+    Args:
+        sightings(list[Sighting]):list[Sighting]: A list of sighting dataclasses,
+            representing all observations from the users file.
+        county(str): The county the bird was sighted in.
+    Returns:
+        list[Sighting]: A filtered list of Sightings
+    """
+    filtered = []
+    if county:
+        for sighting in sightings:
+            if sighting.county == county:
+                filtered.append(sighting)
+        return filtered
+    else:
+        return sightings
+
+assert_equal(sightings_county(Test2, 'Kent'), [Sighting(species='tern sp.', count='50', statep='DE',
+        county='Kent', name='Bombay Hook NWR--Shearness Pool', date='2026-09-05', time='01:27 PM')])
+
+assert_equal(sightings_county(Test1, ''), Test1)
+
+assert_equal(sightings_county(Test2, 'Cecil'), [])
+
+
+def subsightings(sightings: list[Sighting], species: str, name: str, statep: str, county: str)-> list[Sighting]:
+    """
+    Helper to several routes, gets a list of sightings with input characteristics.
+    Args:
+        sightings(list[Sighting]):list[Sighting]: A list of sighting dataclasses,
+            representing all observations from the users file.
+        species(str): The name of the bird species.
+        name(str): The name of the hotspot location.
+        statep(str): The state or providence the bird was sighted in.
+        county(str): The county the bird was sighted in.
+    returns:
+        list[Sighting]: A filtered list of Sighting Dataclasses, based on input characteristics
+    """
+    subsighting_list = sightings_species(sightings, species)
+    subsighting_list = sightings_name(subsighting_list, name)
+    subsighting_list = sightings_statep(subsighting_list, statep)
+    subsighting_list = sightings_county(subsighting_list, county)
+    return subsighting_list
+
+assert_equal(subsightings(Test3, 'Double-crested Cormorant',
+    "Cape Henlopen SP--Gordon's Pond", 'DE', 'Sussex'), [
+    Sighting(species='Double-crested Cormorant', count='1', statep='DE', county='Sussex',
+    name="Cape Henlopen SP--Gordon's Pond", date='2026-07-25', time='02:43 PM')])
+
+assert_equal(subsightings(Test1, 'White-breasted Nuthatch', '', 'DE', 'New Castle'),
+    [Sighting(species='White-breasted Nuthatch', count='7', statep='DE', county='New Castle',
+    name='Ashland Nature Center and Hawk Watch', date='2026-09-20', time='09:03 AM'),
+    Sighting(species='White-breasted Nuthatch', count='1', statep='DE', county='New Castle',
+    name='Bellevue State Park', date='2026-02-16', time='10:40 AM')])
+
+assert_equal(subsightings(Test1, '', '', 'DE', 'New Castle'),
+    [Sighting(species='White-breasted Nuthatch', count='7', statep='DE', county='New Castle',
+    name='Ashland Nature Center and Hawk Watch', date='2026-09-20', time='09:03 AM'),
+    Sighting(species='White-breasted Nuthatch', count='1', statep='DE', county='New Castle',
+    name='Bellevue State Park', date='2026-02-16', time='10:40 AM'),
+    Sighting(species='Double-crested Cormorant', count='1', statep='DE', county='New Castle',
+    name='Bellevue State Park', date='2026-05-28', time='02:13 PM'), Sighting(species='American Goldfinch',
+    count='2', statep='DE', county='New Castle', name='Bellevue State Park', date='2026-04-24', time='01:14 PM')])
 
 #Route Unit Tests
-assert_equal(index(State('','',[],[],[], 0)), Page(State('','',[],[],[], 0), [Header('Upload your data!'),
-            '''Steps:\n1. Export your eBird Data from "https://ebird.org/myebird"
-            2. Unzip the file!
-            3. Select your file from the menu.
-            There are several sample files available in the GitHub documentation.\n''',
-            FileUpload("file_raw", accept = ".csv"), Button("Continue!",'get_data')]) )
+assert_equal(index(State('','',[],[],[], 0)), Page(State('','',[],[],[], 0),
+    [Header('My Birding Data'), Image('https://starcoder82.github.io/birding-data/6.jpg', 500, 500),
+     '\nWelcome to My Birding Data! Use this site to explore your ebird data.\n'
+     +'                        Click continue when you are ready to upload stats!',
+     '\n', Button('Continue!', 'upload_page')]) )
+
+assert_equal(upload_page(State('','',[],[],[], 0)), Page(State('','',[],[],[], 0),
+    [Header('Upload your data!'), 'Steps:\n1. Export your eBird Data from "https://ebird.org/myebird"\n'+
+     '        2. Unzip the file!\n        3. Select your file from the menu.\n        There are several '+
+     'sample files available in the GitHub documentation.\n', FileUpload('file_raw', '.csv'),
+     Button('Continue!', 'get_data')]) )
 
 assert_equal(reset_data(State(Data1.read(),Data1,data_to_sightings(Data1),
                               sightings_to_birds(Test1), sightings_to_hotspots(Test1), 0)),
-             index(State('','',[],[],[], 0)))
+             upload_page(State('','',[],[],[], 0)))
 
-"""The following route funtions are not required to be tested because they include
-file objects, which have a randomized code as an identifier:
-get_data
-bird_hub
-hotspot_hub
-bird
-hotspot
-birding_stats
+"""
+The remaining route funtions are not required to be tested because they include
+file objects, which have a randomized code as an identifier.
 """
 
 Data1.close()
@@ -675,3 +1009,4 @@ and presents the data to the user.
                       'https://github.com/Starcoder82/birding-data/blob/main/CS1_1.docx'] ,
                      ['https://github.com/Starcoder82/birding-data'] )
 start_server(index(State("",'',[],[], [], 0)))
+
