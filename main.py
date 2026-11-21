@@ -1,4 +1,3 @@
-
 from drafter import *
 from dataclasses import dataclass
 from bakery import assert_equal
@@ -27,10 +26,11 @@ class Hotspot:
 @dataclass
 class Bird:
     """
-    species(str): The name of the bird species.
-    count(int): The total number of this species you have seen.
-    hotspots_bird(list[str]): A list of Hotspot names, that
-        represent the locations you have seen this bird at. 
+    A dataclass that represents a species of bird.
+        species(str): The name of the bird species.
+        count(int): The total number of this species you have seen.
+        hotspots_bird(list[str]): A list of Hotspot names, that
+            represent the locations you have seen this bird at. 
     """
     species: str
     count: int
@@ -296,7 +296,7 @@ def bird(state: State, species: str) -> Page:
             if name == hotspot.name:
                 hotspot_buttons.append(Button(name, 'hotspot', [Argument('name', hotspot.name)]))
     return Page(state,[Header(a_bird.species), 'You have seen ' +str(a_bird.count) + " " +
-                       a_bird.species + "!", ' \nYou have seen ' + a_bird.species +' at these hotspots:',
+                       a_bird.species + "!", '\n' + most_seen_hotspot(a_bird, state.sightings) + '\nYou have seen ' + a_bird.species +' at these hotspots:',
                        BulletedList(hotspot_buttons),
                        Button('More Birds!', 'bird_hub'), '\n',
                        Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]),
@@ -973,6 +973,37 @@ assert_equal(subsightings(Test1, '', '', 'DE', 'New Castle'),
     name='Bellevue State Park', date='2026-05-28', time='02:13 PM'), Sighting(species='American Goldfinch',
     count='2', statep='DE', county='New Castle', name='Bellevue State Park', date='2026-04-24', time='01:14 PM')])
 
+
+
+def most_seen_hotspot(bird: Bird, sightings: list[Sighting]) -> str:
+    """
+    Helper function to bird route, gets a str describing the best
+        hotspot to see a bird at, based on high counts.
+    Args:
+        bird(Bird): A dataclass that represents a species of bird.
+        sightings(list[Sighting]):list[Sighting]: A list of sighting dataclasses,
+            representing all observations from the users file.
+    Returns:
+        str: A str describing the best hotspot to see a species, based on high counts. 
+    """
+    high_count = 0
+    high_name = ''
+    for name in bird.hotspots_bird:
+        total = 0
+        for sighting in sightings_species(sightings, bird.species):
+            if sighting.name == name:
+                total += int(sighting.count)
+        if total > high_count:
+            high_count = total
+            high_name = name
+    return ('You have seen ' + str(high_count) + ' ' + bird.species +
+            ' at ' + high_name + '! This is the best hotspot to see '
+            + bird.species + '!')
+
+assert_equal(most_seen_hotspot(sightings_to_birds(Test3)[0], Test3),
+ "You have seen 80 Double-crested Cormorant at Cape Henlopen SP--Gordon's "+
+ "Pond Trail north! This is the best hotspot to see Double-crested Cormorant!")
+
 #Route Unit Tests
 assert_equal(index(State('','',[],[],[], 0)), Page(State('','',[],[],[], 0),
     [Header('My Birding Data'), Image('https://starcoder82.github.io/birding-data/6.jpg', 500, 500),
@@ -1009,4 +1040,3 @@ and presents the data to the user.
                       'https://github.com/Starcoder82/birding-data/blob/main/CS1_1.docx'] ,
                      ['https://github.com/Starcoder82/birding-data'] )
 start_server(index(State("",'',[],[], [], 0)))
-
