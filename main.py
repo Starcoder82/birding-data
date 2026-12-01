@@ -1,3 +1,4 @@
+#Cool extension would be to be able to sort by day, get the day/month/week you have seen the most birds in.
 from drafter import *
 from dataclasses import dataclass
 from bakery import assert_equal
@@ -296,7 +297,8 @@ def bird(state: State, species: str) -> Page:
             if name == hotspot.name:
                 hotspot_buttons.append(Button(name, 'hotspot', [Argument('name', hotspot.name)]))
     return Page(state,[Header(a_bird.species), 'You have seen ' +str(a_bird.count) + " " +
-                       a_bird.species + "!", '\n' + most_seen_hotspot(a_bird, state.sightings) + '\nYou have seen ' + a_bird.species +' at these hotspots:',
+                       a_bird.species + "!", '\n' + most_seen_hotspot(a_bird, state.sightings)
+                       + '\nYou have seen ' + a_bird.species +' at these hotspots:',
                        BulletedList(hotspot_buttons),
                        Button('More Birds!', 'bird_hub'), '\n',
                        Button('Home', 'get_data', [Argument("file_raw", state.file_raw)]),
@@ -462,7 +464,7 @@ def sightings_search(state: State) -> Page:
     return Page(state, [Header('Search Sightings'), 'Fill out 0-4 of these fields.' +
     ' \nClick "Search" to recieve a table of all sightings that meet your conditions. \nSpecies:',
     TextBox('species'), 'Hotspot Name:', TextBox('name'),
-    'State:',TextBox('statep'), 'County:',TextBox('county'),
+    'State Code (ex: DE):',TextBox('statep'), 'County:',TextBox('county'),
     Button('Search', 'sightings_table'),
     Button('Home', 'get_data', [Argument("file_raw", state.file_raw)])])
 
@@ -1037,6 +1039,8 @@ eBird (the most popular digital recording system for bird sightings)
 and presents the data to the user.
 """, 'Photos taken by Andy Shiley, data sourced from https://ebird.org',
                      ['https://github.com/Starcoder82/birding-data/blob/main/CS1_0.docx',
-                      'https://github.com/Starcoder82/birding-data/blob/main/CS1_1.docx'] ,
+                      'https://github.com/Starcoder82/birding-data/blob/main/CS1_1.docx',
+                      'https://github.com/Starcoder82/birding-data/blob/main/CS1_03.docx',
+                      'https://github.com/Starcoder82/birding-data/blob/main/CS1_4.docx'] ,
                      ['https://github.com/Starcoder82/birding-data'] )
 start_server(index(State("",'',[],[], [], 0)))
